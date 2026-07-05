@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Logic Flow Visualizer</title>
+<style>
+  @import url('https://cdnjs.cloudflare.com/ajax/libs/ibm-plex/6.4.1/css/ibm-plex-mono/style.css');
+  @import url('https://cdnjs.cloudflare.com/ajax/libs/ibm-plex/6.4.1/css/ibm-plex-sans/style.css');
+
+  :root{
+    /* theme-controlled tokens — overridden at runtime by JS (see applyTheme) */
+    --bp-bg: #0c2540;
+    --bp-bg-deep: #081a2e;
+    --bp-line: rgba(120,180,230,0.16);
+    --bp-line-strong: rgba(150,200,240,0.30);
+    --bp-cyan: #63c7ff;
+    --bp-cyan-dim: rgba(99,199,255,0.35);
+    --bp-cyan-soft: rgba(99,199,255,0.09);
+    --bp-white: #eaf3fb;
+    --bp-muted: #8fb3d1;
+    --panel: #0f2d4d;
+    --panel-border: #1c4570;
+    --node-top: rgba(20,55,92,0.95);
+    --node-bot: rgba(14,42,72,0.95);
+    --node-shadow: 0 6px 18px rgba(0,0,0,0.35);
+    --input-bg: #081a2e;
+    --panel-translucent: rgba(12,37,64,0.85);
+
+    /* fixed semantic category colors — stay constant across themes */
+    --amber: #f2a65a;
+    --teal: #45d6c2;
+    --violet: #b98cf2;
+    --rose: #f76e93;
+    --green: #4ade80;
+    --red: #f87171;
+    --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    --sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:var(--sans);
+    background:var(--bp-bg-deep);
+    color:var(--bp-white);
+    overflow:hidden;
+    transition: background .2s, color .2s;
+  }
+
+  .mode-toggle{
+    display:flex;
+    background:var(--input-bg);
+    border:1px solid var(--panel-border);
+    border-radius:8px;
+    padding:3px;
+    gap:3px;
+  }
+  .mode-toggle button{
+    flex:1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:4px;
+    background:transparent;
+    border:none;
+    color:var(--bp-muted);
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:0.02em;
+    text-transform:uppercase;
+    padding:8px 3px;
+    border-radius:6px;
+    cursor:pointer;
+    transition:all .15s;
+    white-space:nowrap;
+  }
+  .mode-toggle button.active{
+    background:var(--bp-cyan);
+    color:#04121f;
+    font-weight:700;
+  }
+  .mode-toggle button:not(.active):hover{ color:var(--bp-cyan); }
+
+  .accent-grid{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-top:10px;
+  }
+  .accent-swatch{
+    width:30px;height:30px;
+    border-radius:50%;
+    border:2px solid transparent;
+    cursor:pointer;
+    position:relative;
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .15s, border-color .15s;
+    background:var(--sw-color);
+    box-shadow: 0 0 0 1px var(--panel-border);
+  }
+  .accent-swatch:hover{ transform:scale(1.1); }
+  .accent-swatch.active{
+    border-color:var(--bp-white);
+    transform:scale(1.1);
+  }
+  .accent-swatch.active::after{
+    content:'✓';
+    color:#04121f;
+    font-size:13px;
+    font-weight:900;
+    text-shadow: 0 0 3px rgba(255,255,255,0.6);
+  }
+  .accent-name{
+    font-family:var(--mono);
+    font-size:10px;
+    color:var(--bp-muted);
+    margin-top:8px;
+    letter-spacing:0.03em;
+  }
+  .accent-name b{ color:var(--bp-cyan); }
+
+  .app{
+    display:grid;
+    grid-template-columns: 340px 1fr;
+    height:100vh;
+    width:100vw;
+  }
+
+  /* ---------- Sidebar ---------- */
+  .sidebar{
+    background:var(--panel);
+    border-right:1px solid var(--panel-border);
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+    min-height:0;
+    height:100vh;
+  }
+  .sidebar-header{
+    padding:20px 20px 14px 20px;
+    border-bottom:1px solid var(--panel-border);
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.14em;
+    color:var(--bp-cyan);
+    text-transform:uppercase;
+    margin-bottom:8px;
+  }
+  .brand .dot{
+    width:7px;height:7px;border-radius:50%;
+    background:var(--bp-cyan);
+    box-shadow:0 0 8px var(--bp-cyan);
+  }
+  .sidebar-header h1{
+    margin:0;
+    font-size:19px;
+    font-weight:600;
+    letter-spacing:-0.01em;
+  }
+  .sidebar-header p{
+    margin:6px 0 0 0;
+    font-size:12.5px;
+    color:var(--bp-muted);
+    line-height:1.5;
+  }
+
+  .sidebar-body{
+    flex:1;
+    min-height:0;
+    overflow-y:auto;
+    overflow-x:hidden;
+    padding:16px 20px 20px 20px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+  .sidebar-body::-webkit-scrollbar{ width:9px; }
+  .sidebar-body::-webkit-scrollbar-track{ background:transparent; }
+  .sidebar-body::-webkit-scrollbar-thumb{
+    background:var(--panel-border);
+    border-radius:6px;
+    border:2px solid var(--panel);
+    background-clip:padding-box;
+  }
+  .sidebar-body::-webkit-scrollbar-thumb:hover{ background:var(--bp-cyan-dim); }
+
+  .section-label{
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--bp-muted);
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .section-label::after{
+    content:'';
+    flex:1;
+    height:1px;
+    background:var(--panel-border);
+  }
+
+  .preset-grid{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+  .preset-btn{
+    text-align:left;
+    background:var(--bp-cyan-soft);
+    border:1px solid var(--panel-border);
+    color:var(--bp-white);
+    border-radius:8px;
+    padding:10px 12px;
+    font-family:var(--sans);
+    font-size:12.5px;
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+  }
+  .preset-btn strong{
+    display:block;
+    font-size:12px;
+    color:var(--bp-cyan);
+    font-family:var(--mono);
+    margin-bottom:2px;
+    letter-spacing:0.03em;
+  }
+  .preset-btn:hover{
+    border-color:var(--bp-cyan-dim);
+    background:var(--bp-cyan-soft);
+  }
+
+  textarea#jsonInput, textarea#requirementInput{
+    width:100%;
+    min-height:220px;
+    resize:vertical;
+    background:var(--input-bg);
+    border:1px solid var(--panel-border);
+    border-radius:8px;
+    color:var(--bp-white);
+    font-family:var(--mono);
+    font-size:11.5px;
+    line-height:1.5;
+    padding:12px;
+    outline:none;
+  }
+  textarea#jsonInput:focus{ border-color: var(--bp-cyan-dim); }
+
+  .btn-row{ display:flex; gap:8px; }
+  .btn{
+    font-family:var(--mono);
+    font-size:11.5px;
+    letter-spacing:0.05em;
+    text-transform:uppercase;
+    padding:10px 14px;
+    border-radius:8px;
+    border:1px solid var(--panel-border);
+    background:transparent;
+    color:var(--bp-white);
+    cursor:pointer;
+    transition:all .15s;
+  }
+  .btn.primary{
+    background:var(--bp-cyan);
+    color:#062033;
+    border-color:var(--bp-cyan);
+    font-weight:600;
+  }
+  .btn.primary:hover{ background:#8fd8ff; }
+  .btn:not(.primary):hover{ border-color:var(--bp-cyan-dim); color:var(--bp-cyan); }
+
+  .error-box{
+    display:none;
+    background:rgba(248,113,113,0.1);
+    border:1px solid rgba(248,113,113,0.4);
+    color:#ffb4b4;
+    font-family:var(--mono);
+    font-size:11.5px;
+    padding:10px 12px;
+    border-radius:8px;
+    line-height:1.5;
+  }
+
+  .legend{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+  }
+  .legend-item{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size:11.5px;
+    color:var(--bp-muted);
+    font-family:var(--mono);
+  }
+  .legend-swatch{
+    width:10px;height:10px;border-radius:2px;flex:none;
+  }
+
+  .stat-line{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--bp-muted);
+    display:flex;
+    justify-content:space-between;
+  }
+  .stat-line span:last-child{ color:var(--bp-white); }
+
+  /* ---------- Canvas ---------- */
+  .canvas-wrap{
+    position:relative;
+    overflow:hidden;
+    background:
+      radial-gradient(circle at 1px 1px, var(--bp-line) 1.4px, transparent 1.4px) 0 0/22px 22px,
+      var(--bp-bg);
+    cursor:grab;
+  }
+  .canvas-wrap.dragging{ cursor:grabbing; }
+
+  .canvas-toolbar{
+    position:absolute;
+    top:16px;
+    right:16px;
+    display:flex;
+    gap:6px;
+    z-index:20;
+    background:var(--panel-translucent);
+    border:1px solid var(--panel-border);
+    border-radius:10px;
+    padding:6px;
+    backdrop-filter: blur(6px);
+  }
+  .icon-btn{
+    width:32px;height:32px;
+    display:flex;align-items:center;justify-content:center;
+    background:transparent;
+    border:none;
+    color:var(--bp-white);
+    cursor:pointer;
+    border-radius:6px;
+    font-family:var(--mono);
+    font-size:15px;
+  }
+  .icon-btn:hover{ background:var(--bp-cyan-soft); color:var(--bp-cyan); }
+
+  .canvas-title{
+    position:absolute;
+    top:16px; left:16px;
+    z-index:20;
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    color:var(--bp-muted);
+    background:var(--panel-translucent);
+    border:1px solid var(--panel-border);
+    border-radius:8px;
+    padding:8px 12px;
+    backdrop-filter: blur(6px);
+  }
+  .canvas-title b{ color:var(--bp-cyan); font-weight:600; }
+
+  #stage{
+    position:absolute;
+    top:0; left:0;
+    transform-origin: 0 0;
+  }
+
+  svg#edgeLayer{ position:absolute; top:0; left:0; overflow:visible; }
+
+  .node{
+    position:absolute;
+    width:208px;
+    background: linear-gradient(180deg, var(--node-top), var(--node-bot));
+    border:1px solid var(--panel-border);
+    border-radius:9px;
+    padding:10px 12px 11px 14px;
+    box-shadow: var(--node-shadow);
+    transition: background .2s, border-color .2s, box-shadow .2s;
+  }
+  .node.terminal{
+    border-radius:24px;
+    text-align:center;
+    padding:14px 16px;
+  }
+  .node::before{
+    content:'';
+    position:absolute;
+    left:0; top:8px; bottom:8px;
+    width:3px;
+    border-radius:2px;
+    background: var(--strip-color, var(--bp-cyan));
+  }
+  .node.terminal::before{ display:none; }
+
+  .node-top{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    margin-bottom:6px;
+  }
+  .node-idtag{
+    font-family:var(--mono);
+    font-size:9.5px;
+    color:var(--bp-muted);
+    letter-spacing:0.04em;
+  }
+  .node-typetag{
+    font-family:var(--mono);
+    font-size:9px;
+    letter-spacing:0.06em;
+    text-transform:uppercase;
+    padding:2px 6px;
+    border-radius:4px;
+    color:#04121f;
+    font-weight:700;
+    background: var(--strip-color, var(--bp-cyan));
+    white-space:nowrap;
+  }
+  .node-icon-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .node-icon{
+    width:22px;height:22px;
+    flex:none;
+    display:flex;align-items:center;justify-content:center;
+    border-radius:6px;
+    background: rgba(255,255,255,0.06);
+    color: var(--strip-color, var(--bp-cyan));
+  }
+  .node-icon svg{ width:14px;height:14px; }
+  .node-label{
+    font-size:13px;
+    font-weight:600;
+    color:var(--bp-white);
+    line-height:1.3;
+  }
+  .node.terminal .node-label{ font-size:13px; }
+  .node-props{
+    margin-top:7px;
+    padding-top:7px;
+    border-top:1px dashed var(--panel-border);
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+  }
+  .node-prop{
+    font-family:var(--mono);
+    font-size:9.5px;
+    color:var(--bp-muted);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .node-prop b{ color:#c9def0; font-weight:500; }
+
+  .port{
+    position:absolute;
+    width:7px;height:7px;
+    border-radius:50%;
+    background: var(--bp-bg-deep);
+    border:1.5px solid var(--bp-cyan-dim);
+    left:50%;
+    transform:translateX(-50%);
+  }
+  .port.top{ top:-4px; }
+  .port.bottom{ bottom:-4px; }
+
+  .edge-label{
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:0.03em;
+    font-weight:600;
+    padding:2px 7px;
+    border-radius:5px;
+    text-transform:uppercase;
+  }
+
+  .empty-state{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    gap:10px;
+    color:var(--bp-muted);
+    font-family:var(--mono);
+    font-size:12.5px;
+    text-align:center;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============ SIDEBAR ============ -->
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <div class="brand"><span class="dot"></span> Schematic Engine</div>
+      <h1>Logic Flow Visualizer</h1>
+      <p>Paste flow JSON &mdash; nodes render as schematic components, wired together like a circuit trace.</p>
+    </div>
+
+    <div class="sidebar-body">
+      <div>
+        <div class="section-label">Appearance</div>
+        <div class="mode-toggle" style="margin-top:10px;">
+          <button id="modeDarkBtn" data-mode="dark">&#9789; Dark</button>
+          <button id="modeBlackBtn" data-mode="black">&#9679; Black</button>
+          <button id="modeLightBtn" data-mode="light">&#9728; Light</button>
+        </div>
+        <div class="accent-grid" id="accentGrid"></div>
+        <div class="accent-name">Accent — <b id="accentNameLabel">Cyan</b></div>
+      </div>
+
+      <div>
+        <div class="section-label">Generate With AI</div>
+        <p style="margin:10px 0 0 0; font-size:12px; color:var(--bp-muted); line-height:1.5;">
+          Describe your process in plain English. Copy the generated prompt into any LLM (ChatGPT, Claude, Gemini...) to get back JSON this tool can render.
+        </p>
+        <textarea id="requirementInput" spellcheck="false" placeholder="e.g. When a customer submits a support ticket, check its priority. If urgent, notify the on-call agent and create the ticket in the database. Otherwise, just save it and send a confirmation message." style="margin-top:10px; min-height:110px;"></textarea>
+        <div class="btn-row" style="margin-top:10px;">
+          <button class="btn primary" id="copyPromptBtn" style="flex:1; display:flex; align-items:center; justify-content:center; gap:8px;">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="5" y="2" width="8" height="3" rx="0.8" stroke="currentColor" stroke-width="1.2"/><path d="M5 3.5 H3.5 A1 1 0 0 0 2.5 4.5 V13 A1 1 0 0 0 3.5 14 H10.5 A1 1 0 0 0 11.5 13 V4.5 A1 1 0 0 0 10.5 3.5 H11" stroke="currentColor" stroke-width="1.2"/></svg>
+            <span id="copyPromptLabel">Copy Prompt For AI</span>
+          </button>
+        </div>
+        <div class="error-box" id="copyFeedback" style="margin-top:8px; color:#4ade80; border-color:rgba(74,222,128,0.4); background:rgba(74,222,128,0.08);"></div>
+      </div>
+
+      <div>
+        <div class="section-label">Sample Scenarios</div>
+        <div class="preset-grid" style="margin-top:10px;">
+          <button class="preset-btn" data-preset="0"><strong>01 · Registration</strong>Email check → insert → role → success</button>
+          <button class="preset-btn" data-preset="1"><strong>02 · Export Loop</strong>Aggregate → for-each → excel → download</button>
+          <button class="preset-btn" data-preset="2"><strong>03 · Payments</strong>Switch on status → sql / warning / exception</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">Flow JSON</div>
+        <textarea id="jsonInput" spellcheck="false" style="margin-top:10px;"></textarea>
+        <div class="btn-row" style="margin-top:10px;">
+          <button class="btn primary" id="renderBtn" style="flex:1;">Render Flow</button>
+          <button class="btn" id="clearBtn">Clear</button>
+        </div>
+        <div class="error-box" id="errorBox" style="margin-top:10px;"></div>
+      </div>
+
+      <div>
+        <div class="section-label">Node Categories</div>
+        <div class="legend" style="margin-top:10px;">
+          <div class="legend-item"><span class="legend-swatch" style="background:#f2a65a;"></span> Flow Control — start, if, switch, for-each, end</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#45d6c2;"></span> Data &amp; Server — sql, aggregate, assign, actions</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#b98cf2;"></span> Client &amp; UI — message, destination, download, js</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#f76e93;"></span> Utility — json, exceptions, comment</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">Diagram Stats</div>
+        <div style="margin-top:10px; display:flex; flex-direction:column; gap:5px;">
+          <div class="stat-line"><span>Nodes</span><span id="statNodes">0</span></div>
+          <div class="stat-line"><span>Edges</span><span id="statEdges">0</span></div>
+          <div class="stat-line"><span>Loop-back edges</span><span id="statLoops">0</span></div>
+          <div class="stat-line"><span>Depth (rows)</span><span id="statDepth">0</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ CANVAS ============ -->
+  <div class="canvas-wrap" id="canvasWrap">
+    <div class="canvas-title">Rendering &mdash; <b id="flowTitle">no flow loaded</b></div>
+    <div class="canvas-toolbar">
+      <button class="icon-btn" id="zoomOut" title="Zoom out">&minus;</button>
+      <button class="icon-btn" id="zoomReset" title="Reset view" style="font-size:10px;">RESET</button>
+      <button class="icon-btn" id="zoomIn" title="Zoom in">+</button>
+    </div>
+    <div id="stage">
+      <svg id="edgeLayer"></svg>
+    </div>
+    <div class="empty-state" id="emptyState">
+      <div style="font-size:28px;">&#9723;</div>
+      <div>Paste flow JSON on the left,<br/>or pick a sample scenario to begin.</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================
+   ICONS — small hand-drawn schematic glyphs, 16x16 viewBox
+   ============================================================ */
+const ICONS = {
+  'start': '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/>',
+  'end': '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="3" fill="currentColor"/>',
+  'if': '<path d="M8 2 L14 8 L8 14 L2 8 Z" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+  'switch': '<path d="M8 1 L14 8 L8 15 L2 8 Z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 4 L8 12 M5 8 L11 8" stroke="currentColor" stroke-width="1"/>',
+  'for-each': '<path d="M4 6 a4 4 0 1 1 0 4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 4 L4 6 L6.2 6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 10 L12 8 L9.8 8" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+  'assign': '<line x1="3" y1="6" x2="13" y2="6" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="10" x2="13" y2="10" stroke="currentColor" stroke-width="1.5"/>',
+  'sql': '<ellipse cx="8" cy="4" rx="5" ry="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3 4 L3 12 a5 2 0 0 0 10 0 L13 4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3 8 a5 2 0 0 0 10 0" fill="none" stroke="currentColor" stroke-width="1.1"/>',
+  'aggregate': '<rect x="3" y="3" width="10" height="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="3" y="7" width="10" height="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="3" y="11" width="10" height="2.5" fill="none" stroke="currentColor" stroke-width="1.2"/>',
+  'run-server-action': '<rect x="3" y="2.5" width="10" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="3" y="9.5" width="10" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="5" cy="4.5" r="0.7" fill="currentColor"/><circle cx="5" cy="11.5" r="0.7" fill="currentColor"/>',
+  'excel-to-record': '<rect x="2.5" y="3" width="11" height="10" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="2.5" y1="7" x2="13.5" y2="7" stroke="currentColor" stroke-width="1"/><line x1="7.3" y1="3" x2="7.3" y2="13" stroke="currentColor" stroke-width="1"/><path d="M9.5 15 L11.5 15" stroke="currentColor" stroke-width="1.3"/>',
+  'record-to-excel': '<rect x="2.5" y="3" width="11" height="10" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="2.5" y1="7" x2="13.5" y2="7" stroke="currentColor" stroke-width="1"/><line x1="7.3" y1="3" x2="7.3" y2="13" stroke="currentColor" stroke-width="1"/>',
+  'run-client-action': '<rect x="2" y="3" width="12" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6.5 5.5 L10 7 L6.5 8.5 Z" fill="currentColor"/><line x1="6" y1="13.5" x2="10" y2="13.5" stroke="currentColor" stroke-width="1.2"/>',
+  'message': '<path d="M2.5 3.5 h11 a1 1 0 0 1 1 1 v6 a1 1 0 0 1 -1 1 h-7 l-3 2.5 v-2.5 h-1 a1 1 0 0 1 -1 -1 v-6 a1 1 0 0 1 1 -1 z" fill="none" stroke="currentColor" stroke-width="1.2"/>',
+  'destination': '<path d="M8 14 s5-4.5 5-8 a5 5 0 0 0 -10 0 c0 3.5 5 8 5 8 z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="6" r="1.6" fill="currentColor"/>',
+  'download': '<path d="M8 2.5 L8 9.5 M5 7 L8 10 L11 7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 12 L3 13 a1 1 0 0 0 1 1 h8 a1 1 0 0 0 1 -1 l0 -1" fill="none" stroke="currentColor" stroke-width="1.3"/>',
+  'refresh-data': '<path d="M3.5 8 a4.5 4.5 0 0 1 8-2.8 M12.5 8 a4.5 4.5 0 0 1 -8 2.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M11.2 3.6 L11.6 5.6 L9.6 6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M4.8 12.4 L4.4 10.4 L6.4 10" fill="none" stroke="currentColor" stroke-width="1.3"/>',
+  'javascript': '<path d="M5 3 L2.5 8 L5 13" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M11 3 L13.5 8 L11 13" fill="none" stroke="currentColor" stroke-width="1.3"/>',
+  'json-serialize': '<path d="M6 2.5 c-2 0 -2 2 -2 3.5 s0 1.5 -1.5 2 c1.5 0.5 1.5 0.5 1.5 2 s0 3.5 2 3.5" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M10 2.5 c2 0 2 2 2 3.5 s0 1.5 1.5 2 c-1.5 0.5 -1.5 0.5 -1.5 2 s0 3.5 -2 3.5" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M4 8 l1.3 1.3 M4 8 l1.3 -1.3" stroke="currentColor" stroke-width="1"/>',
+  'json-deserialize': '<path d="M6 2.5 c-2 0 -2 2 -2 3.5 s0 1.5 -1.5 2 c1.5 0.5 1.5 0.5 1.5 2 s0 3.5 2 3.5" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M10 2.5 c2 0 2 2 2 3.5 s0 1.5 1.5 2 c-1.5 0.5 -1.5 0.5 -1.5 2 s0 3.5 -2 3.5" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M12 8 l-1.3 1.3 M12 8 l-1.3 -1.3" stroke="currentColor" stroke-width="1"/>',
+  'exception-handler': '<path d="M8 2 L13.5 4.5 L13.5 8.5 C13.5 11.5 11 13.5 8 14.5 C5 13.5 2.5 11.5 2.5 8.5 L2.5 4.5 Z" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="8" y1="6" x2="8" y2="9.3" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="11" r="0.7" fill="currentColor"/>',
+  'raise-exception': '<path d="M8 2 L14.5 13 L1.5 13 Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><line x1="8" y1="6.3" x2="8" y2="9.6" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="11.2" r="0.7" fill="currentColor"/>',
+  'comment': '<rect x="2.5" y="3.5" width="11" height="7.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 11 L5.5 13.2 L8 11" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="5" y1="6" x2="11" y2="6" stroke="currentColor" stroke-width="1"/><line x1="5" y1="8.2" x2="9.5" y2="8.2" stroke="currentColor" stroke-width="1"/>'
+};
+
+const CATEGORY_COLOR = {
+  'start':'#f2a65a','end':'#f2a65a','if':'#f2a65a','switch':'#f2a65a','for-each':'#f2a65a',
+  'assign':'#45d6c2','sql':'#45d6c2','aggregate':'#45d6c2','run-server-action':'#45d6c2','excel-to-record':'#45d6c2','record-to-excel':'#45d6c2',
+  'run-client-action':'#b98cf2','message':'#b98cf2','destination':'#b98cf2','download':'#b98cf2','refresh-data':'#b98cf2','javascript':'#b98cf2',
+  'json-serialize':'#f76e93','json-deserialize':'#f76e93','exception-handler':'#f76e93','raise-exception':'#f76e93','comment':'#f76e93'
+};
+
+/* ============================================================
+   THEMES — dark / light base, swappable accent color
+   ============================================================ */
+const MODE_TOKENS = {
+  dark: {
+    bg: '#0c2540', bgDeep: '#081a2e', panel: '#0f2d4d', panelBorder: '#1c4570',
+    line: 'rgba(120,180,230,0.16)', white: '#eaf3fb', muted: '#8fb3d1',
+    nodeTop: 'rgba(20,55,92,0.95)', nodeBot: 'rgba(14,42,72,0.95)',
+    nodeShadow: '0 6px 18px rgba(0,0,0,0.35)', inputBg: '#081a2e',
+    panelTranslucent: 'rgba(12,37,64,0.85)'
+  },
+  black: {
+    bg: '#000000', bgDeep: '#000000', panel: '#0a0a0a', panelBorder: '#232323',
+    line: 'rgba(150,150,150,0.10)', white: '#f2f2f2', muted: '#8a8a8a',
+    nodeTop: '#111111', nodeBot: '#080808',
+    nodeShadow: '0 6px 20px rgba(0,0,0,0.6)', inputBg: '#0a0a0a',
+    panelTranslucent: 'rgba(0,0,0,0.85)'
+  },
+  light: {
+    bg: '#eef3f9', bgDeep: '#e2eaf3', panel: '#ffffff', panelBorder: '#d7e2ec',
+    line: 'rgba(50,90,130,0.11)', white: '#16324a', muted: '#5e7d97',
+    nodeTop: '#ffffff', nodeBot: '#f5f9fc',
+    nodeShadow: '0 4px 14px rgba(30,60,95,0.12)', inputBg: '#ffffff',
+    panelTranslucent: 'rgba(255,255,255,0.85)'
+  }
+};
+
+const ACCENTS = [
+  { name: 'Cyan',     hex: '#63c7ff' },
+  { name: 'Indigo',   hex: '#8b9dfc' },
+  { name: 'Magenta',  hex: '#f072c8' },
+  { name: 'Lime',     hex: '#a5e05a' },
+  { name: 'Orange',   hex: '#ffa552' },
+  { name: 'Graphite', hex: '#b9c4cf' }
+];
+
+let currentMode = 'dark';
+let currentAccent = ACCENTS[0];
+
+function hexToRgba(hex, alpha){
+  const h = hex.replace('#','');
+  const bigint = parseInt(h.length === 3 ? h.split('').map(c=>c+c).join('') : h, 16);
+  const r = (bigint >> 16) & 255, g = (bigint >> 8) & 255, b = bigint & 255;
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function applyTheme(){
+  const t = MODE_TOKENS[currentMode];
+  const root = document.documentElement.style;
+  root.setProperty('--bp-bg', t.bg);
+  root.setProperty('--bp-bg-deep', t.bgDeep);
+  root.setProperty('--panel', t.panel);
+  root.setProperty('--panel-border', t.panelBorder);
+  root.setProperty('--bp-line', t.line);
+  root.setProperty('--bp-white', t.white);
+  root.setProperty('--bp-muted', t.muted);
+  root.setProperty('--node-top', t.nodeTop);
+  root.setProperty('--node-bot', t.nodeBot);
+  root.setProperty('--node-shadow', t.nodeShadow);
+  root.setProperty('--input-bg', t.inputBg);
+  root.setProperty('--panel-translucent', t.panelTranslucent);
+  root.setProperty('--bp-cyan', currentAccent.hex);
+  root.setProperty('--bp-cyan-dim', hexToRgba(currentAccent.hex, 0.35));
+  root.setProperty('--bp-cyan-soft', hexToRgba(currentAccent.hex, currentMode === 'dark' ? 0.09 : 0.12));
+
+  document.getElementById('modeDarkBtn').classList.toggle('active', currentMode === 'dark');
+  document.getElementById('modeBlackBtn').classList.toggle('active', currentMode === 'black');
+  document.getElementById('modeLightBtn').classList.toggle('active', currentMode === 'light');
+  document.getElementById('accentNameLabel').textContent = currentAccent.name;
+  document.querySelectorAll('.accent-swatch').forEach(el => {
+    el.classList.toggle('active', el.dataset.accent === currentAccent.name);
+  });
+
+  // redraw edges with theme-correct colors if a flow is already rendered
+  if(window.__lastFlow) renderFlow(window.__lastFlow, window.__lastTitle, true);
+}
+
+function getLabelPalette(){
+  if(currentMode === 'dark' || currentMode === 'black'){
+    return {
+      success: { bg:'#1f4d3d', fg:'#4ade80' },
+      fail:    { bg:'#4d2020', fg:'#f87171' },
+      loop:    { bg:'#4d3a1f', fg:'#f2a65a' },
+      neutral: { bg: hexToRgba(currentAccent.hex, 0.22), fg: currentAccent.hex }
+    };
+  }
+  return {
+    success: { bg:'#dcf5e7', fg:'#1a7a4c' },
+    fail:    { bg:'#fde2e2', fg:'#c23636' },
+    loop:    { bg:'#fdead0', fg:'#b5701a' },
+    neutral: { bg: hexToRgba(currentAccent.hex, 0.16), fg:'#16324a' }
+  };
+}
+
+function initThemeControls(){
+  const grid = document.getElementById('accentGrid');
+  ACCENTS.forEach(a => {
+    const sw = document.createElement('div');
+    sw.className = 'accent-swatch';
+    sw.dataset.accent = a.name;
+    sw.title = a.name;
+    sw.style.setProperty('--sw-color', a.hex);
+    sw.addEventListener('click', () => { currentAccent = a; applyTheme(); });
+    grid.appendChild(sw);
+  });
+  document.getElementById('modeDarkBtn').addEventListener('click', () => { currentMode = 'dark'; applyTheme(); });
+  document.getElementById('modeBlackBtn').addEventListener('click', () => { currentMode = 'black'; applyTheme(); });
+  document.getElementById('modeLightBtn').addEventListener('click', () => { currentMode = 'light'; applyTheme(); });
+  applyTheme();
+}
+
+/* ============================================================
+   PRESET SCENARIOS
+   ============================================================ */
+const PRESETS = [
+{
+  title: "Standard Registration Flow",
+  nodes: [
+    {"id":"n1","type":"start","label":"On Register Click","properties":{}},
+    {"id":"n2","type":"run-server-action","label":"Check Email Exists","properties":{"action":"CheckEmailExists","input":"Email"}},
+    {"id":"n3","type":"if","label":"Email Exists?","properties":{"condition":"CheckEmailExists.Exists = True"}},
+    {"id":"n4","type":"message","label":"Error Message","properties":{"type":"Error","text":"This email is already registered."}},
+    {"id":"n5","type":"sql","label":"Insert New User","properties":{"query":"INSERT INTO Users (Email, Password) VALUES (@Email, @Password)"}},
+    {"id":"n6","type":"assign","label":"Set Default Role","properties":{"UserRole":"Default"}},
+    {"id":"n7","type":"message","label":"Success Message","properties":{"type":"Success","text":"Registration successful!"}},
+    {"id":"n8","type":"destination","label":"Navigate To Dashboard","properties":{"target":"Dashboard"}},
+    {"id":"n9","type":"end","label":"End","properties":{}}
+  ],
+  edges: [
+    {"id":"e1","source":"n1","target":"n2"},
+    {"id":"e2","source":"n2","target":"n3"},
+    {"id":"e3","source":"n3","target":"n4","label":"True"},
+    {"id":"e4","source":"n4","target":"n9"},
+    {"id":"e5","source":"n3","target":"n5","label":"False"},
+    {"id":"e6","source":"n5","target":"n6"},
+    {"id":"e7","source":"n6","target":"n7"},
+    {"id":"e8","source":"n7","target":"n8"},
+    {"id":"e9","source":"n8","target":"n9"}
+  ]
+},
+{
+  title: "Data Export Loop",
+  nodes: [
+    {"id":"n1","type":"start","label":"Start Export Process","properties":{}},
+    {"id":"n2","type":"aggregate","label":"Get Pending Orders","properties":{"filter":"Status = 'Pending'"}},
+    {"id":"n3","type":"for-each","label":"Loop Through Orders","properties":{"source":"GetPendingOrders.List"}},
+    {"id":"n4","type":"assign","label":"Calculate Tax","properties":{"Order.Tax":"Order.Amount * 0.08"}},
+    {"id":"n5","type":"record-to-excel","label":"Convert To Excel","properties":{"source":"UpdatedOrders.List"}},
+    {"id":"n6","type":"download","label":"Download File","properties":{"filename":"orders_export.xlsx"}},
+    {"id":"n7","type":"end","label":"End","properties":{}}
+  ],
+  edges: [
+    {"id":"e1","source":"n1","target":"n2"},
+    {"id":"e2","source":"n2","target":"n3"},
+    {"id":"e3","source":"n3","target":"n4","label":"Loop"},
+    {"id":"e4","source":"n4","target":"n3","label":"Next Iteration"},
+    {"id":"e5","source":"n3","target":"n5","label":"End Loop"},
+    {"id":"e6","source":"n5","target":"n6"},
+    {"id":"e7","source":"n6","target":"n7"}
+  ]
+},
+{
+  title: "Payment Processing",
+  nodes: [
+    {"id":"n1","type":"start","label":"On Process Payment","properties":{}},
+    {"id":"n2","type":"run-server-action","label":"Process Payment","properties":{"action":"ProcessPayment"}},
+    {"id":"n3","type":"switch","label":"Check Payment Status","properties":{"switchOn":"ProcessPayment.Status"}},
+    {"id":"n4","type":"sql","label":"Update Invoice To Paid","properties":{"query":"UPDATE Invoices SET Status='Paid' WHERE Id=@InvoiceId"}},
+    {"id":"n5","type":"message","label":"Success Message","properties":{"type":"Success","text":"Payment processed successfully."}},
+    {"id":"n6","type":"message","label":"Warning Message","properties":{"type":"Warning","text":"Payment is pending confirmation."}},
+    {"id":"n7","type":"exception-handler","label":"Handle Payment Failure","properties":{"logMessage":"Payment failed for transaction."}},
+    {"id":"n8","type":"raise-exception","label":"Raise Final Exception","properties":{"exceptionType":"PaymentFailedException","message":"Payment could not be processed."}},
+    {"id":"n9","type":"end","label":"End","properties":{}}
+  ],
+  edges: [
+    {"id":"e1","source":"n1","target":"n2"},
+    {"id":"e2","source":"n2","target":"n3"},
+    {"id":"e3","source":"n3","target":"n4","label":"Success"},
+    {"id":"e4","source":"n4","target":"n5"},
+    {"id":"e5","source":"n5","target":"n9"},
+    {"id":"e6","source":"n3","target":"n6","label":"Pending"},
+    {"id":"e7","source":"n6","target":"n9"},
+    {"id":"e8","source":"n3","target":"n7","label":"Failed"},
+    {"id":"e9","source":"n7","target":"n8"}
+  ]
+}
+];
+
+/* ============================================================
+   LAYOUT ENGINE
+   ============================================================ */
+const NODE_W = 208;
+const NODE_H_EST = 92;
+const GAP_X = 56;
+const GAP_Y = 118;
+const PAD = 60;
+
+function buildLayout(flow){
+  const nodes = flow.nodes;
+  const edges = flow.edges;
+  const byId = {};
+  nodes.forEach(n => byId[n.id] = n);
+
+  const outAdj = {};
+  nodes.forEach(n => outAdj[n.id] = []);
+  edges.forEach(e => { if(outAdj[e.source]) outAdj[e.source].push(e); });
+
+  // find start nodes (type start, or in-degree 0)
+  const hasIncoming = new Set(edges.map(e => e.target));
+  let roots = nodes.filter(n => n.type === 'start').map(n => n.id);
+  if(roots.length === 0){
+    roots = nodes.filter(n => !hasIncoming.has(n.id)).map(n => n.id);
+  }
+  if(roots.length === 0 && nodes.length) roots = [nodes[0].id];
+
+  // ---- DFS to detect true back-edges (cycles) & discovery order ----
+  const state = {}; // 0 unvisited,1 visiting,2 done
+  nodes.forEach(n => state[n.id] = 0);
+  const backEdgeIds = new Set();
+  let orderCounter = 0;
+  const discovery = {};
+
+  function dfs(id){
+    state[id] = 1;
+    discovery[id] = discovery[id] !== undefined ? discovery[id] : orderCounter++;
+    for(const e of outAdj[id]){
+      if(!byId[e.target]) continue;
+      if(state[e.target] === 1){
+        backEdgeIds.add(e.id);
+      } else if(state[e.target] === 0){
+        dfs(e.target);
+      }
+    }
+    state[id] = 2;
+  }
+  roots.forEach(r => { if(state[r] === 0) dfs(r); });
+  // catch any disconnected nodes
+  nodes.forEach(n => { if(state[n.id] === 0) dfs(n.id); });
+
+  // ---- Build DAG (excluding back edges) & compute longest-path levels ----
+  const dagOut = {};
+  const indeg = {};
+  nodes.forEach(n => { dagOut[n.id] = []; indeg[n.id] = 0; });
+  edges.forEach(e => {
+    if(backEdgeIds.has(e.id)) return;
+    if(!byId[e.source] || !byId[e.target]) return;
+    dagOut[e.source].push(e.target);
+    indeg[e.target] = (indeg[e.target] || 0) + 1;
+  });
+
+  const level = {};
+  nodes.forEach(n => level[n.id] = 0);
+  const queue = nodes.filter(n => indeg[n.id] === 0).map(n => n.id);
+  const indegWork = Object.assign({}, indeg);
+  const topo = [];
+  while(queue.length){
+    const id = queue.shift();
+    topo.push(id);
+    for(const t of dagOut[id]){
+      level[t] = Math.max(level[t], level[id] + 1);
+      indegWork[t]--;
+      if(indegWork[t] === 0) queue.push(t);
+    }
+  }
+  // safety: any node not processed (shouldn't happen) gets level 0
+  nodes.forEach(n => { if(level[n.id] === undefined) level[n.id] = 0; });
+
+  // ---- group into rows, order by discovery time ----
+  const rows = {};
+  nodes.forEach(n => {
+    const lv = level[n.id];
+    if(!rows[lv]) rows[lv] = [];
+    rows[lv].push(n.id);
+  });
+  const maxLevel = Math.max(0, ...Object.keys(rows).map(Number));
+  for(let lv = 0; lv <= maxLevel; lv++){
+    if(!rows[lv]) continue;
+    rows[lv].sort((a,b) => (discovery[a] ?? 0) - (discovery[b] ?? 0));
+  }
+
+  // ---- compute x,y positions ----
+  const rowWidths = {};
+  for(let lv = 0; lv <= maxLevel; lv++){
+    const count = (rows[lv] || []).length;
+    rowWidths[lv] = count * NODE_W + Math.max(0, count - 1) * GAP_X;
+  }
+  const maxWidth = Math.max(0, ...Object.values(rowWidths));
+
+  const pos = {};
+  for(let lv = 0; lv <= maxLevel; lv++){
+    const list = rows[lv] || [];
+    const rowWidth = rowWidths[lv];
+    const offsetX = PAD + (maxWidth - rowWidth) / 2;
+    list.forEach((id, i) => {
+      pos[id] = {
+        x: offsetX + i * (NODE_W + GAP_X),
+        y: PAD + lv * (NODE_H_EST + GAP_Y),
+        row: lv,
+        col: i
+      };
+    });
+  }
+
+  const canvasWidth = maxWidth + PAD * 2;
+  const canvasHeight = PAD * 2 + (maxLevel + 1) * (NODE_H_EST + GAP_Y);
+
+  return { pos, backEdgeIds, canvasWidth, canvasHeight, maxLevel };
+}
+
+/* ============================================================
+   RENDERING
+   ============================================================ */
+let currentScale = 1;
+let panX = 60, panY = 30;
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function propsPreview(props){
+  if(!props) return [];
+  const entries = Object.entries(props);
+  return entries.slice(0, 3).map(([k,v]) => {
+    let val = typeof v === 'string' ? v : JSON.stringify(v);
+    if(val.length > 40) val = val.slice(0,38) + '…';
+    return `<div class="node-prop"><b>${escapeHtml(k)}:</b> ${escapeHtml(val)}</div>`;
+  }).join('');
+}
+
+function renderFlow(flow, title, isRedraw){
+  window.__lastFlow = flow;
+  window.__lastTitle = title;
+  const stage = document.getElementById('stage');
+  const svg = document.getElementById('edgeLayer');
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('flowTitle').textContent = title || 'untitled flow';
+
+  const { pos, backEdgeIds, canvasWidth, canvasHeight, maxLevel } = buildLayout(flow);
+
+  // clear
+  Array.from(stage.querySelectorAll('.node')).forEach(el => el.remove());
+  svg.innerHTML = '';
+  stage.style.width = canvasWidth + 'px';
+  stage.style.height = canvasHeight + 'px';
+  svg.setAttribute('width', canvasWidth);
+  svg.setAttribute('height', canvasHeight);
+  svg.setAttribute('viewBox', `0 0 ${canvasWidth} ${canvasHeight}`);
+
+  // defs (arrowheads)
+  svg.innerHTML = `
+    <defs>
+      <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
+        <path d="M0,0 L8,4 L0,8 Z" fill="${currentAccent.hex}"></path>
+      </marker>
+      <marker id="arrowLoop" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
+        <path d="M0,0 L8,4 L0,8 Z" fill="#f2a65a"></path>
+      </marker>
+    </defs>`;
+
+  const byId = {};
+  flow.nodes.forEach(n => byId[n.id] = n);
+
+  // measure actual node heights after render (two-pass): first create nodes, then draw edges
+  flow.nodes.forEach(n => {
+    const p = pos[n.id];
+    if(!p) return;
+    const color = CATEGORY_COLOR[n.type] || '#63c7ff';
+    const isTerminal = n.type === 'start' || n.type === 'end';
+    const div = document.createElement('div');
+    div.className = 'node' + (isTerminal ? ' terminal' : '');
+    div.style.left = p.x + 'px';
+    div.style.top = p.y + 'px';
+    div.style.setProperty('--strip-color', color);
+    div.dataset.nodeId = n.id;
+
+    const icon = ICONS[n.type] || ICONS['comment'];
+    const propsHtml = isTerminal ? '' : propsPreview(n.properties);
+
+    div.innerHTML = `
+      <div class="port top"></div>
+      <div class="node-top">
+        <span class="node-idtag">${escapeHtml(n.id)}</span>
+        <span class="node-typetag" style="--strip-color:${color}">${escapeHtml(n.type)}</span>
+      </div>
+      <div class="node-icon-row">
+        <div class="node-icon" style="--strip-color:${color}"><svg viewBox="0 0 16 16">${icon}</svg></div>
+        <div class="node-label">${escapeHtml(n.label || n.id)}</div>
+      </div>
+      ${propsHtml ? `<div class="node-props">${propsHtml}</div>` : ''}
+      <div class="port bottom"></div>
+    `;
+    stage.appendChild(div);
+  });
+
+  // after layout, measure real heights to place edges accurately
+  requestAnimationFrame(() => {
+    const heights = {};
+    flow.nodes.forEach(n => {
+      const el = stage.querySelector(`.node[data-node-id="${CSS.escape(n.id)}"]`);
+      if(el) heights[n.id] = el.offsetHeight;
+    });
+
+    let edgeSvg = `
+      <defs>
+        <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 Z" fill="${currentAccent.hex}"></path>
+        </marker>
+        <marker id="arrowLoop" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 Z" fill="#f2a65a"></path>
+        </marker>
+      </defs>`;
+
+    let labelsHtml = [];
+
+    flow.edges.forEach(e => {
+      const sp = pos[e.source], tp = pos[e.target];
+      if(!sp || !tp) return;
+      const isBack = backEdgeIds.has(e.id);
+      const sH = heights[e.source] || NODE_H_EST;
+      const sx = sp.x + NODE_W/2;
+      const sy = sp.y + sH;
+      const tx = tp.x + NODE_W/2;
+      const ty = tp.y;
+
+      let d, midX, midY;
+      const color = isBack ? '#f2a65a' : currentAccent.hex;
+      const marker = isBack ? 'arrowLoop' : 'arrow';
+
+      if(isBack){
+        // loop-back curve: exit right side of source, arc down/around to right side of target
+        const sxR = sp.x + NODE_W;
+        const txR = tp.x + NODE_W;
+        const midYy = (sp.y + sH + tp.y) / 2;
+        const bulge = Math.max(sxR, txR) + 70;
+        d = `M ${sxR} ${sp.y + sH/2} C ${bulge} ${sp.y + sH/2}, ${bulge} ${tp.y + (heights[e.target]||NODE_H_EST)/2}, ${txR} ${tp.y + (heights[e.target]||NODE_H_EST)/2}`;
+        midX = bulge - 8;
+        midY = midYy;
+      } else {
+        const dy = ty - sy;
+        d = `M ${sx} ${sy} C ${sx} ${sy + dy*0.5}, ${tx} ${ty - dy*0.5}, ${tx} ${ty}`;
+        midX = (sx + tx) / 2;
+        midY = sy + dy/2;
+      }
+
+      edgeSvg += `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" ${isBack ? 'stroke-dasharray="5,4"' : ''} marker-end="url(#${marker})" opacity="0.85"/>`;
+
+      if(e.label){
+        const palette = getLabelPalette();
+        let picked = palette.neutral;
+        const lbl = String(e.label).toLowerCase();
+        if(lbl === 'true' || lbl === 'success') picked = palette.success;
+        else if(lbl === 'false' || lbl === 'failed' || lbl === 'error') picked = palette.fail;
+        else if(isBack || lbl.includes('loop') || lbl.includes('iteration')) picked = palette.loop;
+
+        labelsHtml.push({ x: midX, y: midY, text: e.label, bg: picked.bg, fg: picked.fg });
+      }
+    });
+
+    svg.innerHTML = edgeSvg;
+
+    // remove old label divs then add new
+    Array.from(stage.querySelectorAll('.edge-label')).forEach(el => el.remove());
+    labelsHtml.forEach(l => {
+      const span = document.createElement('div');
+      span.className = 'edge-label';
+      span.style.position = 'absolute';
+      span.style.left = l.x + 'px';
+      span.style.top = l.y + 'px';
+      span.style.transform = 'translate(-50%,-50%)';
+      span.style.background = l.bg;
+      span.style.color = l.fg;
+      span.textContent = l.text;
+      stage.appendChild(span);
+    });
+  });
+
+  // stats
+  document.getElementById('statNodes').textContent = flow.nodes.length;
+  document.getElementById('statEdges').textContent = flow.edges.length;
+  document.getElementById('statLoops').textContent = backEdgeIds.size;
+  document.getElementById('statDepth').textContent = maxLevel + 1;
+
+  if(!isRedraw) resetView();
+}
+
+/* ============================================================
+   PAN & ZOOM
+   ============================================================ */
+function applyTransform(){
+  document.getElementById('stage').style.transform = `translate(${panX}px, ${panY}px) scale(${currentScale})`;
+}
+function resetView(){
+  currentScale = 1; panX = 60; panY = 30;
+  applyTransform();
+}
+
+const wrap = document.getElementById('canvasWrap');
+let isDragging = false, dragStartX = 0, dragStartY = 0, panStartX = 0, panStartY = 0;
+
+wrap.addEventListener('mousedown', (e) => {
+  if(e.target.closest('.canvas-toolbar')) return;
+  isDragging = true;
+  wrap.classList.add('dragging');
+  dragStartX = e.clientX; dragStartY = e.clientY;
+  panStartX = panX; panStartY = panY;
+});
+window.addEventListener('mousemove', (e) => {
+  if(!isDragging) return;
+  panX = panStartX + (e.clientX - dragStartX);
+  panY = panStartY + (e.clientY - dragStartY);
+  applyTransform();
+});
+window.addEventListener('mouseup', () => { isDragging = false; wrap.classList.remove('dragging'); });
+
+wrap.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? -0.08 : 0.08;
+  currentScale = Math.min(2, Math.max(0.3, currentScale + delta));
+  applyTransform();
+}, { passive:false });
+
+document.getElementById('zoomIn').onclick = () => { currentScale = Math.min(2, currentScale + 0.15); applyTransform(); };
+document.getElementById('zoomOut').onclick = () => { currentScale = Math.max(0.3, currentScale - 0.15); applyTransform(); };
+document.getElementById('zoomReset').onclick = resetView;
+
+/* ============================================================
+   VALIDATION
+   ============================================================ */
+const VALID_TYPES = new Set(Object.keys(CATEGORY_COLOR));
+
+function validateFlow(flow){
+  if(!flow || typeof flow !== 'object') throw new Error('Root must be a JSON object.');
+  if(!Array.isArray(flow.nodes)) throw new Error('Missing "nodes" array.');
+  if(!Array.isArray(flow.edges)) throw new Error('Missing "edges" array.');
+  const ids = new Set();
+  flow.nodes.forEach((n, i) => {
+    if(!n.id) throw new Error(`Node at index ${i} is missing "id".`);
+    if(ids.has(n.id)) throw new Error(`Duplicate node id "${n.id}".`);
+    ids.add(n.id);
+    if(!VALID_TYPES.has(n.type)) throw new Error(`Node "${n.id}" has unknown type "${n.type}".`);
+  });
+  flow.edges.forEach((e, i) => {
+    if(!e.source || !e.target) throw new Error(`Edge at index ${i} needs "source" and "target".`);
+    if(!ids.has(e.source)) throw new Error(`Edge "${e.id || i}" references unknown source "${e.source}".`);
+    if(!ids.has(e.target)) throw new Error(`Edge "${e.id || i}" references unknown target "${e.target}".`);
+  });
+  if(!flow.nodes.some(n => n.type === 'start')) throw new Error('Flow must contain a "start" node.');
+}
+
+function showError(msg){
+  const box = document.getElementById('errorBox');
+  if(!msg){ box.style.display = 'none'; box.textContent=''; return; }
+  box.style.display = 'block';
+  box.textContent = '⚠ ' + msg;
+}
+
+/* ============================================================
+   AI PROMPT GENERATOR
+   ============================================================ */
+const TYPE_GROUPS = {
+  'Flow Control': ['start', 'end', 'if', 'switch', 'for-each'],
+  'Data & Server': ['assign', 'sql', 'aggregate', 'run-server-action', 'excel-to-record', 'record-to-excel'],
+  'Client & UI': ['run-client-action', 'message', 'destination', 'download', 'refresh-data', 'javascript'],
+  'Utility': ['json-serialize', 'json-deserialize', 'exception-handler', 'raise-exception', 'comment']
+};
+
+function buildAIPrompt(requirement){
+  const vocabLines = Object.entries(TYPE_GROUPS)
+    .map(([group, types]) => `  - ${group}: ${types.map(t => '`' + t + '`').join(', ')}`)
+    .join('\n');
+
+  return `You are a Logic-to-JSON Compiler. Translate the natural language requirement below into a strict, machine-readable JSON logic flow, compatible with a React-Flow-style visual logic diagram renderer.
+
+RULES:
+1. Output ONLY valid JSON. No markdown code fences, no explanations, no preamble. The response must start with { and end with }.
+2. The JSON must contain exactly two top-level arrays: "nodes" and "edges".
+3. Each object in "nodes" must have:
+   - "id" (string): a unique identifier, e.g. "n1", "n2"
+   - "type" (string): MUST be exactly one of this fixed vocabulary (no other values allowed):
+${vocabLines}
+   - "label" (string): a short, human-readable title for the node
+   - "properties" (object): key-value config for the node, e.g. {"condition": "Age >= 18"} for an if node, or {"query": "SELECT * FROM Users"} for a sql node
+4. Each object in "edges" must have:
+   - "id" (string): a unique identifier, e.g. "e1"
+   - "source" (string): id of the originating node
+   - "target" (string): id of the destination node
+   - "label" (string, optional): used ONLY for branching logic, e.g. "True"/"False" out of an if node, or a case name out of a switch node
+5. The flow MUST begin with exactly one "start" node and every path must eventually reach an "end" node or a "raise-exception" node.
+6. Every "if" node MUST have exactly two outgoing edges: one labeled "True" and one labeled "False".
+7. Every "for-each" node MUST have one edge for the loop cycle (looping back into the loop body) and one edge for when the loop finishes (exiting the loop).
+8. Every "switch" node should have one outgoing edge per case, each labeled with its case value.
+
+EXAMPLE OUTPUT SHAPE:
+{"nodes":[{"id":"n1","type":"start","label":"On Click","properties":{}},{"id":"n2","type":"if","label":"Check Condition","properties":{"condition":"X > 0"}},{"id":"n3","type":"message","label":"Show Message","properties":{"text":"Done"}},{"id":"n4","type":"end","label":"End","properties":{}}],"edges":[{"id":"e1","source":"n1","target":"n2"},{"id":"e2","source":"n2","target":"n3","label":"True"},{"id":"e3","source":"n3","target":"n4"},{"id":"e4","source":"n2","target":"n4","label":"False"}]}
+
+REQUIREMENT TO CONVERT:
+"""
+${requirement.trim()}
+"""
+
+Now output only the JSON for this requirement, following every rule above exactly.`;
+}
+
+async function copyToClipboard(text){
+  try{
+    await navigator.clipboard.writeText(text);
+    return true;
+  }catch(err){
+    try{
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      return true;
+    }catch(err2){
+      return false;
+    }
+  }
+}
+
+function showCopyFeedback(ok, msg){
+  const box = document.getElementById('copyFeedback');
+  box.style.display = 'block';
+  box.style.color = ok ? '#4ade80' : '#f87171';
+  box.style.borderColor = ok ? 'rgba(74,222,128,0.4)' : 'rgba(248,113,113,0.4)';
+  box.style.background = ok ? 'rgba(74,222,128,0.08)' : 'rgba(248,113,113,0.08)';
+  box.textContent = (ok ? '✓ ' : '⚠ ') + msg;
+  clearTimeout(window.__copyFeedbackTimer);
+  window.__copyFeedbackTimer = setTimeout(() => { box.style.display = 'none'; }, 2600);
+}
+
+document.getElementById('copyPromptBtn').addEventListener('click', async () => {
+  const reqInput = document.getElementById('requirementInput');
+  const requirement = reqInput.value.trim();
+  if(!requirement){
+    showCopyFeedback(false, 'Type your requirement first.');
+    reqInput.focus();
+    return;
+  }
+  const prompt = buildAIPrompt(requirement);
+  const ok = await copyToClipboard(prompt);
+  showCopyFeedback(ok, ok ? 'Prompt copied — paste it into any LLM.' : 'Copy failed — select and copy manually.');
+});
+
+/* ============================================================
+   WIRE UP UI
+   ============================================================ */
+const input = document.getElementById('jsonInput');
+
+function loadPreset(idx){
+  const p = PRESETS[idx];
+  input.value = JSON.stringify({ nodes: p.nodes, edges: p.edges }, null, 2);
+  tryRender(p.title);
+}
+
+function tryRender(titleOverride){
+  showError(null);
+  let flow;
+  try{
+    flow = JSON.parse(input.value);
+  }catch(err){
+    showError('Invalid JSON — ' + err.message);
+    return;
+  }
+  try{
+    validateFlow(flow);
+  }catch(err){
+    showError(err.message);
+    return;
+  }
+  renderFlow(flow, titleOverride || 'custom flow');
+}
+
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => loadPreset(Number(btn.dataset.preset)));
+});
+document.getElementById('renderBtn').addEventListener('click', () => tryRender());
+document.getElementById('clearBtn').addEventListener('click', () => {
+  input.value = '';
+  showError(null);
+});
+
+// boot
+initThemeControls();
+loadPreset(0);
+</script>
+</body>
+</html>
