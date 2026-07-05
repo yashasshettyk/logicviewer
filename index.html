@@ -61,15 +61,15 @@
     display:flex;
     align-items:center;
     justify-content:center;
-    gap:4px;
+    gap:6px;
     background:transparent;
     border:none;
     color:var(--bp-muted);
     font-family:var(--mono);
-    font-size:10px;
-    letter-spacing:0.02em;
+    font-size:11px;
+    letter-spacing:0.04em;
     text-transform:uppercase;
-    padding:8px 3px;
+    padding:8px 6px;
     border-radius:6px;
     cursor:pointer;
     transition:all .15s;
@@ -518,8 +518,7 @@
       <div>
         <div class="section-label">Appearance</div>
         <div class="mode-toggle" style="margin-top:10px;">
-          <button id="modeDarkBtn" data-mode="dark">&#9789; Dark</button>
-          <button id="modeBlackBtn" data-mode="black">&#9679; Black</button>
+          <button id="modeDarkBtn" data-mode="dark">&#9679; Dark</button>
           <button id="modeLightBtn" data-mode="light">&#9728; Light</button>
         </div>
         <div class="accent-grid" id="accentGrid"></div>
@@ -642,13 +641,6 @@ const CATEGORY_COLOR = {
    ============================================================ */
 const MODE_TOKENS = {
   dark: {
-    bg: '#0c2540', bgDeep: '#081a2e', panel: '#0f2d4d', panelBorder: '#1c4570',
-    line: 'rgba(120,180,230,0.16)', white: '#eaf3fb', muted: '#8fb3d1',
-    nodeTop: 'rgba(20,55,92,0.95)', nodeBot: 'rgba(14,42,72,0.95)',
-    nodeShadow: '0 6px 18px rgba(0,0,0,0.35)', inputBg: '#081a2e',
-    panelTranslucent: 'rgba(12,37,64,0.85)'
-  },
-  black: {
     bg: '#000000', bgDeep: '#000000', panel: '#0a0a0a', panelBorder: '#232323',
     line: 'rgba(150,150,150,0.10)', white: '#f2f2f2', muted: '#8a8a8a',
     nodeTop: '#111111', nodeBot: '#080808',
@@ -665,11 +657,11 @@ const MODE_TOKENS = {
 };
 
 const ACCENTS = [
+  { name: 'Orange',   hex: '#ffa552' },
   { name: 'Cyan',     hex: '#63c7ff' },
   { name: 'Indigo',   hex: '#8b9dfc' },
   { name: 'Magenta',  hex: '#f072c8' },
   { name: 'Lime',     hex: '#a5e05a' },
-  { name: 'Orange',   hex: '#ffa552' },
   { name: 'Graphite', hex: '#b9c4cf' }
 ];
 
@@ -703,7 +695,6 @@ function applyTheme(){
   root.setProperty('--bp-cyan-soft', hexToRgba(currentAccent.hex, currentMode === 'dark' ? 0.09 : 0.12));
 
   document.getElementById('modeDarkBtn').classList.toggle('active', currentMode === 'dark');
-  document.getElementById('modeBlackBtn').classList.toggle('active', currentMode === 'black');
   document.getElementById('modeLightBtn').classList.toggle('active', currentMode === 'light');
   document.getElementById('accentNameLabel').textContent = currentAccent.name;
   document.querySelectorAll('.accent-swatch').forEach(el => {
@@ -715,7 +706,7 @@ function applyTheme(){
 }
 
 function getLabelPalette(){
-  if(currentMode === 'dark' || currentMode === 'black'){
+  if(currentMode === 'dark'){
     return {
       success: { bg:'#1f4d3d', fg:'#4ade80' },
       fail:    { bg:'#4d2020', fg:'#f87171' },
@@ -743,7 +734,6 @@ function initThemeControls(){
     grid.appendChild(sw);
   });
   document.getElementById('modeDarkBtn').addEventListener('click', () => { currentMode = 'dark'; applyTheme(); });
-  document.getElementById('modeBlackBtn').addEventListener('click', () => { currentMode = 'black'; applyTheme(); });
   document.getElementById('modeLightBtn').addEventListener('click', () => { currentMode = 'light'; applyTheme(); });
   applyTheme();
 }
